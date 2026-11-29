@@ -33,6 +33,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: LevisynOS-iso
+          # atualizar build com novo build-iso.sh
           path: projeto/LevisynOS/out/
           compression-level: 0
           if-no-files-found: error
