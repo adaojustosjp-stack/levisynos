@@ -29,7 +29,7 @@ jobs:
           test -f LevisynOS-v2.zip || { echo "Falta enviar o arquivo LevisynOS-v2.zip"; exit 1; }
           unzip -q LevisynOS-v2.zip -d projeto
       - name: Compilar ISO
-      run: cp -f gerar-levisyn.sh projeto/LevisynOS/ && chmod +x projeto/LevisynOS/gerar-levisyn.sh projeto/LevisynOS/build-iso.sh && (cd projeto/LevisynOS && ./gerar-levisyn.sh && bash ./build-iso.sh)
+        run: cp -f gerar-levisyn.sh projeto/LevisynOS/ && chmod +x projeto/LevisynOS/gerar-levisyn.sh projeto/LevisynOS/build-iso.sh && (cd projeto/LevisynOS && ./gerar-levisyn.sh && bash ./build-iso.sh)
       - uses: actions/upload-artifact@v4
         with:
           name: LevisynOS-iso
