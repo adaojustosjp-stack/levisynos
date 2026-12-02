@@ -1,38 +1,29 @@
-name: Build ISO
+name: Build Sistema Hibrido
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 9 * * 6'
   push:
-    branches: [main]
-    paths: ['LevisynOS-v2.zip', '.github/workflows/build-iso.yml']
-
-permissions:
-  contents: read
+    branches: [ "main" ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    container:
-      image: debian:trixie
-      options: --privileged
     steps:
-      - name: Instalar dependencias
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar ferramentas
         run: |
-          apt-get update
-          apt-get install -y live-build ca-certificates unzip
-      - uses: actions/checkout@v4
-      - name: Abrir o projeto
+          sudo apt-get update
+          sudo apt-get install -y unzip xorriso
+
+      - name: Gerar ISO
         run: |
-          test -f LevisynOS-v2.zip || { echo "Falta enviar o arquivo LevisynOS-v2.zip"; exit 1; }
-          unzip -q LevisynOS-v2.zip -d projeto
-      - name: Compilar ISO
-        run: cp -f gerar-levisyn.sh projeto/LevisynOS/ && chmod +x projeto/LevisynOS/gerar-levisyn.sh projeto/LevisynOS/build-iso.sh && (cd projeto/LevisynOS && ./gerar-levisyn.sh && bash ./build-iso.sh)
-      - uses: actions/upload-artifact@v4
+          chmod +x ./gerar-levisyn-completo.sh
+          bash ./gerar-levisyn-completo.sh
+
+      - name: Enviar ISO para download
+        uses: actions/upload-artifact@v4
         with:
-          name: LevisynOS-iso
-          path: projeto/LevisynOS/out/
-          compression-level: 0
-          if-no-files-found: error
+          name: Sistema-Hibrido-ISO
+          path: ./ISO-PRONTA/Sistema-Hibrido.iso
