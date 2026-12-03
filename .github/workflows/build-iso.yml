@@ -129,14 +129,11 @@ jobs:
             echo 'levisyn:levisyn' | chpasswd
             echo 'levisyn ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/levisyn
             apt-get clean && rm -rf /var/lib/apt/lists/*
-          "
-
           sudo mkdir -p "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0" "$ROOTFS/etc/skel/.config/gtk-3.0" "$ROOTFS/etc/skel/.config/autostart" "$ROOTFS/etc/skel/Desktop" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/share/applications"
           sudo tee "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" > /dev/null << 'CSS'
           window, dialog, .background { background-color: #eef2f7; color: #151922; font-family: "Inter", sans-serif; }
           headerbar, .titlebar { background-color: #ffffff; color: #151922; border-radius: 16px 16px 0 0; box-shadow: 0 1px 4px rgba(21,25,34,0.08); }
-          .card, list row, box.card, frame { background-color: #ffffff; border-radius: 16px; border: 1px solid rgba(21,25,34,0.06); box-shadow: 0 4px 14px rgba(21,25,34,0.05); }
-          CSS
+          .card, list row, box.card, frame { background-color: #ffffff; border-radius: 16px; border: 1px solid rgba(21,25,34,0.06); box-shadow: 0 4px 14px rgba(21,25,34,0.05); } CSS
           sudo cp "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" "$ROOTFS/etc/skel/.config/gtk-3.0/gtk.css"
           printf '[Desktop Entry]\nType=Application\nName=LevisynOS Dock\nExec=plank\nHidden=false\n' | sudo tee "$ROOTFS/etc/skel/.config/autostart/levisyn-dock.desktop" > /dev/null
 
