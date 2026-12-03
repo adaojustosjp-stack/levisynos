@@ -3,7 +3,8 @@ name: Build LevisynOS ISO
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches:
+      - "main"
 
 permissions:
   contents: write
@@ -15,332 +16,142 @@ jobs:
       - name: Baixar repositorio
         uses: actions/checkout@v4
 
-      - name: Montar LevisynOS automaticamente
+      - name: Montar LevisynOS completo com visual e instalador
         run: |
           set -euo pipefail
           export DEBIAN_FRONTEND=noninteractive
-          sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools unzip curl
 
-          WORK="/tmp/levisyn-build"
-          ROOTFS="$WORK/rootfs"
-          ISO_DIR="$WORK/iso"
-          OUT="./ISO-PRONTA"
+          export WORK="/tmp/levisyn-build"
+          export ROOTFS="$WORK/rootfs"
+          export ISO_DIR="$WORK/iso"
+          export OUT="$PWD/ISO-PRONTA"
+
           sudo rm -rf "$WORK" "$OUT"
-          mkdir -p "$ROOTFS" "$ISO_DIR/live" "$ISO_DIR/boot/grub" "$OUT"
+          sudo mkdir -p "$ROOTFS" "$ISO_DIR/live" "$ISO_DIR/boot/grub" "$OUT"
 
           sudo debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian/
-          [ -f "LevisynOS-v2.zip" ] && unzip -qo "LevisynOS-v2.zip" -d "$WORK/previa" && sudo mkdir -p "$ROOTFS/opt/levisyn-previa" && sudo cp -r "$WORK/previa/"* "$ROOTFS/opt/levisyn-previa/" 2>/dev/null || true
+
+          if [ -f "LevisynOS-v2.zip" ]; then
+            unzip -q "LevisynOS-v2.zip" -d "$WORK/previa"
+          fi
 
           sudo mount --bind /dev "$ROOTFS/dev"
           sudo mount --bind /proc "$ROOTFS/proc"
           sudo mount --bind /sys "$ROOTFS/sys"
-          sudo chroot "$ROOTFS" /bin/bash -c "
+
+          cleanup() {
+            sudo umount -lf "$ROOTFS/dev" 2>/dev/null || true
+            sudo umount -lf "$ROOTFS/proc" 2>/dev/null || true
+            sudo umount -lf "$ROOTFS/sys" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          sudo chroot "$ROOTFS" /bin/bash -c '
             set -e
+            export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv network-manager xorg xserver-xorg-video-all lightdm lightdm-gtk-greeter xfce4 xfce4-panel xfce4-settings xfwm4 plank thunar firefox-esr gnome-software ristretto mousepad xfce4-terminal pavucontrol file-roller policykit-1 papirus-icon-theme fonts-inter python3 python3-tk calamares calamares-settings-debian grub-pc-bin grub-efi-amd64-bin sudo locales dbus-x11
-            useradd -m -s /bin/bash -G sudo levisyn || true
-            echo 'levisyn:levisyn' | chpasswd
-            echo 'levisyn ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/levisyn
-            apt-get clean && rm -rf /var/lib/apt/lists/*
-          "
+            apt-get install -y --no-install-recommends \
+              linux-image-amd64 \
+              live-boot \
+              systemd-sysv \
+              network-manager \
+              sudo \
+              dbus-x11 \
+              xserver-xorg-core \
+              xserver-xorg-input-libinput \
+              xinit \
+              openbox \
+              plank \
+              tint2 \
+              lightdm \
+              lightdm-gtk-greeter \
+              gnome-software \
+              gnome-calendar \
+              gnome-calculator \
+              xfce4-terminal \
+              rhythmbox \
+              celluloid \
+              thunar \
+              papirus-icon-theme \
+              fonts-inter \
+              fonts-noto-color-emoji \
+              python3-tk \
+              python3-pil \
+              python3-pil.imagetk \
+              alsa-utils \
+              sox \
+              libsox-fmt-all \
+              parted \
+              dosfstools \
+              e2fsprogs \
+              rsync \
+              grub-pc-bin \
+              grub-efi-amd64-bin \
+              plymouth \
+              plymouth-themes \
+              unzip
 
-          sudo mkdir -p "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0" "$ROOTFS/etc/skel/.config/gtk-3.0" "$ROOTFS/etc/skel/.config/autostart" "$ROOTFS/etc/skel/Desktop" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/share/applications"
-          sudo tee "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" > /dev/null << 'CSS'
-          window, dialog, .background { background-color: #eef2f7; color: #151922; font-family: "Inter", sans-serif; }
-          headerbar, .titlebar { background-color: #ffffff; color: #151922; border-radius: 16px 16px 0 0; box-shadow: 0 1px 4px rgba(21,25,34,0.08); }
-          .card, list row, box.card, frame { background-color: #ffffff; border-radius: 16px; border: 1px solid rgba(21,25,34,0.06); box-shadow: 0 4px 14px rgba(21,25,34,0.05); }
-          CSS
-          sudo cp "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" "$ROOTFS/etc/skel/.config/gtk-3.0/gtk.css"
-          printf '[Desktop Entry]\nType=Application\nName=LevisynOS Dock\nExec=plank\nHidden=false\n' | sudo tee "$ROOTFS/etc/skel/.config/autostart/levisyn-dock.desktop" > /dev/null
+            if ! id -u levisyn >/dev/null 2>&1; then
+              useradd -m -s /bin/bash -G sudo,audio,video,plugdev,netdev levisyn
+            fi
+            echo "levisyn:levisyn" | chpasswd
+            echo "levisyn ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/levisyn
+            chmod 0440 /etc/sudoers.d/levisyn
 
-          for item in "store:Loja LevisynOS:system-software-install:gnome-software" "files:Arquivos LevisynOS:system-file-manager:thunar" "browser:Navegador LevisynOS:web-browser:firefox-esr" "notes:Notas LevisynOS:accessories-text-editor:mousepad" "gallery:Galeria LevisynOS:image-viewer:ristretto" "terminal:Terminal LevisynOS:utilities-terminal:xfce4-terminal"; do
-            IFS=":" read -r slug nome icone cmd <<< "$item"
-            printf '#!/usr/bin/env bash\nexport GTK_THEME="LevisynOS"\nexec %s "$@"\n' "$cmd" | sudo tee "$ROOTFS/usr/local/bin/levisyn-$slug" > /dev/null
-            sudo chmod +x "$ROOTFS/usr/local/bin/levisyn-$slug"
-            printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=/usr/local/bin/levisyn-%s\nTerminal=false\n' "$nome" "$icone" "$slug" | sudo tee "$ROOTFS/usr/share/applications/levisyn-$slug.desktop" > /dev/null
-          done
+            echo "LevisynOS" > /etc/hostname
 
-          cat << 'PY' | sudo tee "$ROOTFS/usr/local/bin/levisyn-installer" > /dev/null
-          #!/usr/bin/env python3
-          import tkinter as tk, subprocess, shutil
-          from tkinter import messagebox
-          r = tk.Tk(); r.title("Instalador LevisynOS"); r.geometry("640x380"); r.configure(bg="#eef2f7")
-          c = tk.Frame(r, bg="#ffffff", padx=24, pady=24); c.place(relx=0.5, rely=0.5, anchor="center", width=560, height=300)
-          tk.Label(c, text="LevisynOS", font=("Inter", 20, "bold"), bg="#ffffff", fg="#151922").pack()
-          tk.Label(c, text="Estilo DDE 25 & HarmonyOS", font=("Inter", 10), bg="#ffffff", fg="#5c667a").pack(pady=(0,20))
-          tk.Button(c, text="Instalar LevisynOS", bg="#0a59f7", fg="#ffffff", relief="flat", padx=20, pady=10,
-                    command=lambda: subprocess.Popen(["pkexec","calamares"]) if shutil.which("calamares") else messagebox.showinfo("LevisynOS","Pronto para instalar.")).pack()
-          r.mainloop()
-          PY
-          sudo chmod +x "$ROOTFS/usr/local/bin/levisyn-installer"
-          printf '[Desktop Entry]\nType=Application\nName=Instalar LevisynOS\nExec=/usr/local/bin/levisyn-installer\nIcon=system-software-install\nTerminal=false\n' | sudo tee "$ROOTFS/etc/skel/Desktop/Instalar-LevisynOS.desktop" > /dev/null
-          sudo chmod +x "$ROOTFS/etc/skel/Desktop/Instalar-LevisynOS.desktop"
+            mkdir -p /usr/share/themes/LevisynOS/gtk-3.0
+            mkdir -p /usr/share/themes/LevisynOS/gtk-4.0
+            mkdir -p /usr/share/icons/LevisynOS
+            mkdir -p /usr/share/sounds/levisynos
+            mkdir -p /usr/share/backgrounds/levisynos
+            mkdir -p /usr/local/bin
+            mkdir -p /usr/share/applications
+            mkdir -p /etc/skel/.config/gtk-3.0
+            mkdir -p /etc/skel/.config/gtk-4.0
+            mkdir -p /etc/skel/.config/autostart
+            mkdir -p /etc/skel/Desktop
 
-          sudo umount -lf "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys" || true
-          sudo cp "$ROOTFS"/boot/vmlinuz-* "$ISO_DIR/live/vmlinuz"
-          sudo cp "$ROOTFS"/boot/initrd.img-* "$ISO_DIR/live/initrd"
-          sudo mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp xz -e boot
-          printf 'set default=0\nset timeout=5\nmenuentry "Iniciar LevisynOS" {\n  linux /live/vmlinuz boot=live quiet splash\n  initrd /live/initrd\n}\n' > "$ISO_DIR/boot/grub/grub.cfg"
-          grub-mkrescue -o "$OUT/LevisynOS.iso" "$ISO_DIR" -- -volid "LEVISYNOS"
-          ls -lh "$OUT/LevisynOS.iso"
+            cat << "GTKCSS" > /usr/share/themes/LevisynOS/gtk-3.0/gtk.css
+@define-color theme_bg_color #F2F5FA;
+@define-color theme_fg_color #1E2430;
+@define-color theme_base_color #FFFFFF;
+@define-color theme_text_color #1E2430;
+@define-color theme_selected_bg_color #2E6BE6;
+@define-color theme_selected_fg_color #FFFFFF;
+@define-color borders #DCE3F0;
 
-      - name: Enviar LevisynOS.iso
-        uses: actions/upload-artifact@v4
-        with:
-          name: LevisynOS-ISO
-          path: ./ISO-PRONTA/LevisynOS.iso
-          
-  workflow_dispatch:push:
-  branches: [ "main" ]
-permissions:
-  contents: write
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Baixar repositorio
-        uses: actions/checkout@v4
-      - name: Montar LevisynOS automaticamente
-        run: 
-          set -euo pipefai
-          export DEBIAN_FRONTEND=noninteractive
-          sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools unzip curl
+window, dialog, messagedialog, popover, .background {
+  background-color: #F2F5FA;
+  color: #1E2430;
+  border-radius: 16px;
+  font-family: "Inter", sans-serif;
+}
 
-          WORK="/tmp/levisyn-build"
-          ROOTFS="$WORK/rootfs"
-          ISO_DIR="$WORK/iso"
-          OUT="./ISO-PRONTA"
-          sudo rm -rf "$WORK" "$OUT"
-          mkdir -p "$ROOTFS" "$ISO_DIR/live" "$ISO_DIR/boot/grub" "$OUT"
+headerbar, .titlebar {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7F9FC 100%);
+  border-bottom: 1px solid #E3E8F2;
+  border-radius: 16px 16px 0 0;
+  padding: 6px 12px;
+  min-height: 40px;
+}
 
-          sudo debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian/
-          [ -f "LevisynOS-v2.zip" ] && unzip -qo "LevisynOS-v2.zip" -d "$WORK/previa" && sudo mkdir -p "$ROOTFS/opt/levisyn-previa" && sudo cp -r "$WORK/previa/"* "$ROOTFS/opt/levisyn-previa/" 2>/dev/null || true
+headerbar button.titlebutton {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
+  background-color: #EDF1F8;
+  color: #3A4458;
+  margin: 0 3px;
+}
 
-          sudo mount --bind /dev "$ROOTFS/dev"
-          sudo mount --bind /proc "$ROOTFS/proc"
-          sudo mount --bind /sys "$ROOTFS/sys"
-          sudo chroot "$ROOTFS" /bin/bash -c "
-            set -e
-            apt-get update
-            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv network-manager xorg xserver-xorg-video-all lightdm lightdm-gtk-greeter xfce4 xfce4-panel xfce4-settings xfwm4 plank thunar firefox-esr gnome-software ristretto mousepad xfce4-terminal pavucontrol file-roller policykit-1 papirus-icon-theme fonts-inter python3 python3-tk calamares calamares-settings-debian grub-pc-bin grub-efi-amd64-bin sudo locales dbus-x11
-            useradd -m -s /bin/bash -G sudo levisyn || true
-            echo 'levisyn:levisyn' | chpasswd
-            echo 'levisyn ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/levisyn
-            apt-get clean && rm -rf /var/lib/apt/lists/*
-          sudo mkdir -p "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0" "$ROOTFS/etc/skel/.config/gtk-3.0" "$ROOTFS/etc/skel/.config/autostart" "$ROOTFS/etc/skel/Desktop" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/share/applications"
-          sudo tee "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" > /dev/null << 'CSS'
-          window, dialog, .background { background-color: #eef2f7; color: #151922; font-family: "Inter", sans-serif; }
-          headerbar, .titlebar { background-color: #ffffff; color: #151922; border-radius: 16px 16px 0 0; box-shadow: 0 1px 4px rgba(21,25,34,0.08); }
-          .card, list row, box.card, frame { background-color: #ffffff; border-radius: 16px; border: 1px solid rgba(21,25,34,0.06); box-shadow: 0 4px 14px rgba(21,25,34,0.05); } CSS
-          sudo cp "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" "$ROOTFS/etc/skel/.config/gtk-3.0/gtk.css"
-          printf '[Desktop Entry]\nType=Application\nName=LevisynOS Dock\nExec=plank\nHidden=false\n' | sudo tee "$ROOTFS/etc/skel/.config/autostart/levisyn-dock.desktop" > /dev/null
+headerbar button.titlebutton.close:hover {
+  background-color: #F26457;
+  color: #FFFFFF;
+}
 
-          for item in "store:Loja LevisynOS:system-software-install:gnome-software" "files:Arquivos LevisynOS:system-file-manager:thunar" "browser:Navegador LevisynOS:web-browser:firefox-esr" "notes:Notas LevisynOS:accessories-text-editor:mousepad" "gallery:Galeria LevisynOS:image-viewer:ristretto" "terminal:Terminal LevisynOS:utilities-terminal:xfce4-terminal"; do
-            IFS=":" read -r slug nome icone cmd <<< "$item"
-            printf '#!/usr/bin/env bash\nexport GTK_THEME="LevisynOS"\nexec %s "$@"\n' "$cmd" | sudo tee "$ROOTFS/usr/local/bin/levisyn-$slug" > /dev/null
-            sudo chmod +x "$ROOTFS/usr/local/bin/levisyn-$slug"
-            printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=/usr/local/bin/levisyn-%s\nTerminal=false\n' "$nome" "$icone" "$slug" | sudo tee "$ROOTFS/usr/share/applications/levisyn-$slug.desktop" > /dev/null
-          done
-
-          cat << 'PY' | sudo tee "$ROOTFS/usr/local/bin/levisyn-installer" > /dev/null
-          #!/usr/bin/env python3
-          import tkinter as tk, subprocess, shutil
-          from tkinter import messagebox
-          r = tk.Tk(); r.title("Instalador LevisynOS"); r.geometry("640x380"); r.configure(bg="#eef2f7")
-          c = tk.Frame(r, bg="#ffffff", padx=24, pady=24); c.place(relx=0.5, rely=0.5, anchor="center", width=560, height=300)
-          tk.Label(c, text="LevisynOS", font=("Inter", 20, "bold"), bg="#ffffff", fg="#151922").pack()
-          tk.Label(c, text="Estilo DDE 25 & HarmonyOS", font=("Inter", 10), bg="#ffffff", fg="#5c667a").pack(pady=(0,20))
-          tk.Button(c, text="Instalar LevisynOS", bg="#0a59f7", fg="#ffffff", relief="flat", padx=20, pady=10,
-                    command=lambda: subprocess.Popen(["pkexec","calamares"]) if shutil.which("calamares") else messagebox.showinfo("LevisynOS","Pronto para instalar.")).pack()
-          r.mainloop()
-          PY
-          sudo chmod +x "$ROOTFS/usr/local/bin/levisyn-installer"
-          printf '[Desktop Entry]\nType=Application\nName=Instalar LevisynOS\nExec=/usr/local/bin/levisyn-installer\nIcon=system-software-install\nTerminal=false\n' | sudo tee "$ROOTFS/etc/skel/Desktop/Instalar-LevisynOS.desktop" > /dev/null
-          sudo chmod +x "$ROOTFS/etc/skel/Desktop/Instalar-LevisynOS.desktop"
-
-          sudo umount -lf "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys" || true
-          sudo cp "$ROOTFS"/boot/vmlinuz-* "$ISO_DIR/live/vmlinuz"
-          sudo cp "$ROOTFS"/boot/initrd.img-* "$ISO_DIR/live/initrd"
-          sudo mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp xz -e boot
-          printf 'set default=0\nset timeout=5\nmenuentry "Iniciar LevisynOS" {\n  linux /live/vmlinuz boot=live quiet splash\n  initrd /live/initrd\n}\n' > "$ISO_DIR/boot/grub/grub.cfg"
-          grub-mkrescue -o "$OUT/LevisynOS.iso" "$ISO_DIR" -- -volid "LEVISYNOS"
-          ls -lh "$OUT/LevisynOS.iso"
-
-      - name: Enviar LevisynOS.iso
-        uses: actions/upload-artifact@v4
-        with:
-          name: LevisynOS-ISO
-          path: ./ISO-PRONTA/LevisynOS.iso
-    runs-on: ubuntu-latest
-
-      - name: Baixar repositorio
-        uses: actions/checkout@v4
-
-      - name: Montar LevisynOS automaticamente
-        run: |
-          set -euo pipefail
-          export DEBIAN_FRONTEND=noninteractive
-          sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools unzip curl
-
-          WORK="/tmp/levisyn-build"
-          ROOTFS="$WORK/rootfs"
-          ISO_DIR="$WORK/iso"
-          OUT="./ISO-PRONTA"
-          sudo rm -rf "$WORK" "$OUT"
-          mkdir -p "$ROOTFS" "$ISO_DIR/live" "$ISO_DIR/boot/grub" "$OUT"
-
-          sudo debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian/
-          [ -f "LevisynOS-v2.zip" ] && unzip -qo "LevisynOS-v2.zip" -d "$WORK/previa" && sudo mkdir -p "$ROOTFS/opt/levisyn-previa" && sudo cp -r "$WORK/previa/"* "$ROOTFS/opt/levisyn-previa/" 2>/dev/null || true
-
-          sudo mount --bind /dev "$ROOTFS/dev"
-          sudo mount --bind /proc "$ROOTFS/proc"
-          sudo mount --bind /sys "$ROOTFS/sys"
-          sudo chroot "$ROOTFS" /bin/bash -c "
-            set -e
-            apt-get update
-            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv network-manager xorg xserver-xorg-video-all lightdm lightdm-gtk-greeter xfce4 xfce4-panel xfce4-settings xfwm4 plank thunar firefox-esr gnome-software ristretto mousepad xfce4-terminal pavucontrol file-roller policykit-1 papirus-icon-theme fonts-inter python3 python3-tk calamares calamares-settings-debian grub-pc-bin grub-efi-amd64-bin sudo locales dbus-x11
-            useradd -m -s /bin/bash -G sudo levisyn || true
-            echo 'levisyn:levisyn' | chpasswd
-            echo 'levisyn ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/levisyn
-            apt-get clean && rm -rf /var/lib/apt/lists/*
-          "
-
-          sudo mkdir -p "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0" "$ROOTFS/etc/skel/.config/gtk-3.0" "$ROOTFS/etc/skel/.config/autostart" "$ROOTFS/etc/skel/Desktop" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/share/applications"
-          sudo tee "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" > /dev/null << 'CSS'
-          window, dialog, .background { background-color: #eef2f7; color: #151922; font-family: "Inter", sans-serif; }
-          headerbar, .titlebar { background-color: #ffffff; color: #151922; border-radius: 16px 16px 0 0; box-shadow: 0 1px 4px rgba(21,25,34,0.08); }
-          .card, list row, box.card, frame { background-color: #ffffff; border-radius: 16px; border: 1px solid rgba(21,25,34,0.06); box-shadow: 0 4px 14px rgba(21,25,34,0.05); }
-          CSS
-          sudo cp "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" "$ROOTFS/etc/skel/.config/gtk-3.0/gtk.css"
-          printf '[Desktop Entry]\nType=Application\nName=LevisynOS Dock\nExec=plank\nHidden=false\n' | sudo tee "$ROOTFS/etc/skel/.config/autostart/levisyn-dock.desktop" > /dev/null
-
-          for item in "store:Loja LevisynOS:system-software-install:gnome-software" "files:Arquivos LevisynOS:system-file-manager:thunar" "browser:Navegador LevisynOS:web-browser:firefox-esr" "notes:Notas LevisynOS:accessories-text-editor:mousepad" "gallery:Galeria LevisynOS:image-viewer:ristretto" "terminal:Terminal LevisynOS:utilities-terminal:xfce4-terminal"; do
-            IFS=":" read -r slug nome icone cmd <<< "$item"
-            printf '#!/usr/bin/env bash\nexport GTK_THEME="LevisynOS"\nexec %s "$@"\n' "$cmd" | sudo tee "$ROOTFS/usr/local/bin/levisyn-$slug" > /dev/null
-            sudo chmod +x "$ROOTFS/usr/local/bin/levisyn-$slug"
-            printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=/usr/local/bin/levisyn-%s\nTerminal=false\n' "$nome" "$icone" "$slug" | sudo tee "$ROOTFS/usr/share/applications/levisyn-$slug.desktop" > /dev/null
-          done
-
-          cat << 'PY' | sudo tee "$ROOTFS/usr/local/bin/levisyn-installer" > /dev/null
-          #!/usr/bin/env python3
-          import tkinter as tk, subprocess, shutil
-          from tkinter import messagebox
-          r = tk.Tk(); r.title("Instalador LevisynOS"); r.geometry("640x380"); r.configure(bg="#eef2f7")
-          c = tk.Frame(r, bg="#ffffff", padx=24, pady=24); c.place(relx=0.5, rely=0.5, anchor="center", width=560, height=300)
-          tk.Label(c, text="LevisynOS", font=("Inter", 20, "bold"), bg="#ffffff", fg="#151922").pack()
-          tk.Label(c, text="Estilo DDE 25 & HarmonyOS", font=("Inter", 10), bg="#ffffff", fg="#5c667a").pack(pady=(0,20))
-          tk.Button(c, text="Instalar LevisynOS", bg="#0a59f7", fg="#ffffff", relief="flat", padx=20, pady=10,
-                    command=lambda: subprocess.Popen(["pkexec","calamares"]) if shutil.which("calamares") else messagebox.showinfo("LevisynOS","Pronto para instalar.")).pack()
-          r.mainloop()
-          PY
-          sudo chmod +x "$ROOTFS/usr/local/bin/levisyn-installer"
-          printf '[Desktop Entry]\nType=Application\nName=Instalar LevisynOS\nExec=/usr/local/bin/levisyn-installer\nIcon=system-software-install\nTerminal=false\n' | sudo tee "$ROOTFS/etc/skel/Desktop/Instalar-LevisynOS.desktop" > /dev/null
-          sudo chmod +x "$ROOTFS/etc/skel/Desktop/Instalar-LevisynOS.desktop"
-
-          sudo umount -lf "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys" || true
-          sudo cp "$ROOTFS"/boot/vmlinuz-* "$ISO_DIR/live/vmlinuz"
-          sudo cp "$ROOTFS"/boot/initrd.img-* "$ISO_DIR/live/initrd"
-          sudo mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp xz -e boot
-          printf 'set default=0\nset timeout=5\nmenuentry "Iniciar LevisynOS" {\n  linux /live/vmlinuz boot=live quiet splash\n  initrd /live/initrd\n}\n' > "$ISO_DIR/boot/grub/grub.cfg"
-          grub-mkrescue -o "$OUT/LevisynOS.iso" "$ISO_DIR" -- -volid "LEVISYNOS"
-          ls -lh "$OUT/LevisynOS.iso"
-
-      - name: Enviar LevisynOS.iso
-        uses: actions/upload-artifact@v4
-        with:
-          name: LevisynOS-ISO
-          path: ./ISO-PRONTA/LevisynOS.iso
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ "main" ]
-
-permissions:
-  contents: write
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Baixar repositorio
-        uses: actions/checkout@v4
-
-      - name: Montar LevisynOS automaticamente
-        run: |
-          set -euo pipefail
-          export DEBIAN_FRONTEND=noninteractive
-          sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools unzip curl
-
-          WORK="/tmp/levisyn-build"
-          ROOTFS="$WORK/rootfs"
-          ISO_DIR="$WORK/iso"
-          OUT="./ISO-PRONTA"
-          sudo rm -rf "$WORK" "$OUT"
-          mkdir -p "$ROOTFS" "$ISO_DIR/live" "$ISO_DIR/boot/grub" "$OUT"
-
-          sudo debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian/
-          [ -f "LevisynOS-v2.zip" ] && unzip -qo "LevisynOS-v2.zip" -d "$WORK/previa" && sudo mkdir -p "$ROOTFS/opt/levisyn-previa" && sudo cp -r "$WORK/previa/"* "$ROOTFS/opt/levisyn-previa/" 2>/dev/null || true
-
-          sudo mount --bind /dev "$ROOTFS/dev"
-          sudo mount --bind /proc "$ROOTFS/proc"
-          sudo mount --bind /sys "$ROOTFS/sys"
-          sudo chroot "$ROOTFS" /bin/bash -c "
-            set -e
-            apt-get update
-            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv network-manager xorg xserver-xorg-video-all lightdm lightdm-gtk-greeter xfce4 xfce4-panel xfce4-settings xfwm4 plank thunar firefox-esr gnome-software ristretto mousepad xfce4-terminal pavucontrol file-roller policykit-1 papirus-icon-theme fonts-inter python3 python3-tk calamares calamares-settings-debian grub-pc-bin grub-efi-amd64-bin sudo locales dbus-x11
-            useradd -m -s /bin/bash -G sudo levisyn || true
-            echo 'levisyn:levisyn' | chpasswd
-            echo 'levisyn ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/levisyn
-            apt-get clean && rm -rf /var/lib/apt/lists/*
-          "
-
-          sudo mkdir -p "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0" "$ROOTFS/etc/skel/.config/gtk-3.0" "$ROOTFS/etc/skel/.config/autostart" "$ROOTFS/etc/skel/Desktop" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/share/applications"
-          sudo tee "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" > /dev/null << 'CSS'
-          window, dialog, .background { background-color: #eef2f7; color: #151922; font-family: "Inter", sans-serif; }
-          headerbar, .titlebar { background-color: #ffffff; color: #151922; border-radius: 16px 16px 0 0; box-shadow: 0 1px 4px rgba(21,25,34,0.08); }
-          .card, list row, box.card, frame { background-color: #ffffff; border-radius: 16px; border: 1px solid rgba(21,25,34,0.06); box-shadow: 0 4px 14px rgba(21,25,34,0.05); }
-          CSS
-          sudo cp "$ROOTFS/usr/share/themes/LevisynOS/gtk-3.0/gtk.css" "$ROOTFS/etc/skel/.config/gtk-3.0/gtk.css"
-          printf '[Desktop Entry]\nType=Application\nName=LevisynOS Dock\nExec=plank\nHidden=false\n' | sudo tee "$ROOTFS/etc/skel/.config/autostart/levisyn-dock.desktop" > /dev/null
-
-          for item in "store:Loja LevisynOS:system-software-install:gnome-software" "files:Arquivos LevisynOS:system-file-manager:thunar" "browser:Navegador LevisynOS:web-browser:firefox-esr" "notes:Notas LevisynOS:accessories-text-editor:mousepad" "gallery:Galeria LevisynOS:image-viewer:ristretto" "terminal:Terminal LevisynOS:utilities-terminal:xfce4-terminal"; do
-            IFS=":" read -r slug nome icone cmd <<< "$item"
-            printf '#!/usr/bin/env bash\nexport GTK_THEME="LevisynOS"\nexec %s "$@"\n' "$cmd" | sudo tee "$ROOTFS/usr/local/bin/levisyn-$slug" > /dev/null
-            sudo chmod +x "$ROOTFS/usr/local/bin/levisyn-$slug"
-            printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=/usr/local/bin/levisyn-%s\nTerminal=false\n' "$nome" "$icone" "$slug" | sudo tee "$ROOTFS/usr/share/applications/levisyn-$slug.desktop" > /dev/null
-          done
-
-          cat << 'PY' | sudo tee "$ROOTFS/usr/local/bin/levisyn-installer" > /dev/null
-          #!/usr/bin/env python3
-          import tkinter as tk, subprocess, shutil
-          from tkinter import messagebox
-          r = tk.Tk(); r.title("Instalador LevisynOS"); r.geometry("640x380"); r.configure(bg="#eef2f7")
-          c = tk.Frame(r, bg="#ffffff", padx=24, pady=24); c.place(relx=0.5, rely=0.5, anchor="center", width=560, height=300)
-          tk.Label(c, text="LevisynOS", font=("Inter", 20, "bold"), bg="#ffffff", fg="#151922").pack()
-          tk.Label(c, text="Estilo DDE 25 & HarmonyOS", font=("Inter", 10), bg="#ffffff", fg="#5c667a").pack(pady=(0,20))
-          tk.Button(c, text="Instalar LevisynOS", bg="#0a59f7", fg="#ffffff", relief="flat", padx=20, pady=10,
-                    command=lambda: subprocess.Popen(["pkexec","calamares"]) if shutil.which("calamares") else messagebox.showinfo("LevisynOS","Pronto para instalar.")).pack()
-          r.mainloop()
-          PY
-          sudo chmod +x "$ROOTFS/usr/local/bin/levisyn-installer"
-          printf '[Desktop Entry]\nType=Application\nName=Instalar LevisynOS\nExec=/usr/local/bin/levisyn-installer\nIcon=system-software-install\nTerminal=false\n' | sudo tee "$ROOTFS/etc/skel/Desktop/Instalar-LevisynOS.desktop" > /dev/null
-          sudo chmod +x "$ROOTFS/etc/skel/Desktop/Instalar-LevisynOS.desktop"
-
-          sudo umount -lf "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys" || true
-          sudo cp "$ROOTFS"/boot/vmlinuz-* "$ISO_DIR/live/vmlinuz"
-          sudo cp "$ROOTFS"/boot/initrd.img-* "$ISO_DIR/live/initrd"
-          sudo mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp xz -e boot
-          printf 'set default=0\nset timeout=5\nmenuentry "Iniciar LevisynOS" {\n  linux /live/vmlinuz boot=live quiet splash\n  initrd /live/initrd\n}\n' > "$ISO_DIR/boot/grub/grub.cfg"
-          grub-mkrescue -o "$OUT/LevisynOS.iso" "$ISO_DIR" -- -volid "LEVISYNOS"
-          ls -lh "$OUT/LevisynOS.iso"
-
-      - name: Enviar LevisynOS.iso
-        uses: actions/upload-artifact@v4
-        with:
-          name: LevisynOS-ISO
-          path: ./ISO-PRONTA/LevisynOS.iso
+button {
+  background-color: #EDF1F8;
+  color: #1E2430;
+  border: none;
+  border-radius: 12
