@@ -89,7 +89,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LevisynOS-ISO
-          path:/ISO-PRONTA/LevisynOS.iso
+          path: ./ISO-PRONTA/LevisynOS.iso
           
   workflow_dispatch:push:
   branches: [ "main" ]
