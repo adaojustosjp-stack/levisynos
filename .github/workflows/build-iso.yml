@@ -179,19 +179,8 @@ jobs:
         with:
           name: LevisynOS-ISO
           path: ./ISO-PRONTA/LevisynOS.iso
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ "main" ]
-
-permissions:
-  contents: write
-
-jobs:
-  build:
     runs-on: ubuntu-latest
-    steps:
+
       - name: Baixar repositorio
         uses: actions/checkout@v4
 
