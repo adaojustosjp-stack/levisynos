@@ -178,7 +178,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LevisynOS-ISO
-          path: ./ISO-PRONTA/LevisynOS.isoname: Build LevisynOS ISO
+          path: ./ISO-PRONTA/LevisynOS.iso
 
 on:
   workflow_dispatch:
