@@ -89,12 +89,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LevisynOS-ISO
-          path: ./ISO-PRONTA/LevisynOS.iso name: Build LevisynOS ISO
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ "main" ]
+          path:/ISO-PRONTA/LevisynOS.iso
+          
+  workflow_dispatch:push:
+  branches: [ "main" ]
 
 permissions:
   contents: write
@@ -271,7 +269,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LevisynOS-ISO
-          path: ./ISO-PRONTA/LevisynOS.isoname: Build LevisynOS ISO
+          path: ./ISO-PRONTA/LevisynOS.iso
 
 on:
   workflow_dispatch:
