@@ -1,4 +1,4 @@
-name: Build LevisynOS ISO
+Êname: Build LevisynOS ISO
 
 on:
   workflow_dispatch:
